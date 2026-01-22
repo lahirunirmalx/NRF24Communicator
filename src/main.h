@@ -1,63 +1,103 @@
+/*
+ * NRF24 Communicator - Main Header
+ * 
+ * Application-level types and constants.
+ * Hardware specifics are in hal/hal_config.h
+ */
 
 #ifndef __MAIN_H__
-#define __MAIN_H__ 
+#define __MAIN_H__
+
 #include <cstdint>
-#include <Fonts/FreeMono9pt7b.h> 
-#include <iostream>
-#include <string>
 #include <cstring>
-#include <queue>
 
+/*
+ * Application Constants
+ */
+#define BUFFER_SIZE         32
+#define MAX_MESSAGES        15
+#define MAX_STRING_LENGTH   BUFFER_SIZE
+#define ADDRESS_LENGTH      5
+#define HOME_SCREEN_SIZE    4
+#define TOP_MENU_PAD        2
 
+/* Default communication address - 5 printable ASCII chars */
+#define DEFAULT_ADDRESS     "00001"
 
-// Define OLED display settings
-#define DISPLAY_WIDTH 128
-#define DISPLAY_HEIGHT 64
-#define OLED_ADDRESS 0x3C
-//Radio
-#define PIN_CE 27
-#define PIN_CS 26
-// SPI
-#define PIN_SCK 14
-#define PIN_MISO 12
-#define PIN_MOSI 13
-// Wire
-#define PIN_SS 15
-#define PIN_SDA 21
-#define PIN_SCL 22
-//PS2
-#define PIN_DATA 32
-#define PIN_IRQ 35
+/* Storage keys for persistent data */
+#define STORAGE_KEY_MY_ADDRESS  "my_addr"
 
-#define BUFFER_SIZE 32 
-#define MAX_MESSAGES 15
-#define MAX_STRING_LENGTH BUFFER_SIZE
-
-
-
-// Define the structure for the received message
+/*
+ * Message Structure
+ * 
+ * This is what goes over the wire.
+ * Total size: 6 + 32 + 1 + padding = ~40 bytes
+ */
 struct Message {
     uint8_t address[6];
     char text[MAX_STRING_LENGTH];
-    bool isRead; // Flag to track if the message is read
+    bool isRead;
 
-    // Constructor for convenience
-    Message(const uint8_t addr[6], const char* msg) : isRead(false) {
-        std::memcpy(address, addr, 6);
-        std::strncpy(text, msg, MAX_STRING_LENGTH);
-        text[MAX_STRING_LENGTH - 1] = '\0'; // Ensure null-termination
-    }
     Message() : isRead(false) {
-           
+        memset(address, 0, sizeof(address));
+        memset(text, 0, sizeof(text));
+    }
+
+    Message(const uint8_t addr[6], const char *msg) : isRead(false) {
+        memset(address, 0, sizeof(address));
+        memset(text, 0, sizeof(text));
+        
+        if (addr) {
+            memcpy(address, addr, 6);
+        }
+        if (msg) {
+            strncpy(text, msg, MAX_STRING_LENGTH - 1);
+            text[MAX_STRING_LENGTH - 1] = '\0';
+        }
     }
 };
 
-void storeMessage(const Message& receivedMsg);
-void addressToString(const byte address[6], char *output);
-void stringToAddress(const std::string &input, byte address[6]);
-void addressUp();
-void addressDown();
-void onBootButtonPressed();
-void onBootButtonLongPress();
+/*
+ * Application State Machine
+ */
+typedef enum {
+    STATE_INIT = 0,
+    STATE_HOME,
+    STATE_NEW_MESSAGE,
+    STATE_READ_MESSAGE,
+    STATE_WRITE_ADDRESS,
+    STATE_SET_ADDRESS,
+    STATE_WRITE_MESSAGE,
+    STATE_SEND_MESSAGE,
+    STATE_SEND_SUCCESS,
+    STATE_SEND_FAILED,
+    STATE_SETTINGS,             /* Settings menu */
+    STATE_SET_MY_ADDRESS,       /* Enter new device address */
+    STATE_SAVE_MY_ADDRESS,      /* Save address to flash */
+    STATE_ERROR
+} AppState;
 
-#endif // __MAIN_H__
+/*
+ * Message Handling
+ */
+void storeMessage(const Message &msg);
+bool getMessage(size_t index, Message *out);
+void markMessageRead(size_t index);
+size_t getInboxSize(void);
+void clearInbox(void);
+
+/*
+ * Address Utilities
+ */
+void addressToString(const uint8_t *address, char *output, size_t output_size);
+bool stringToAddress(const char *input, size_t input_len, uint8_t *address);
+void addressUp(char *addr_buf, size_t buf_size);
+void addressDown(char *addr_buf, size_t buf_size);
+
+/*
+ * UI Helpers
+ */
+void trimString(char *dest, size_t dest_size, const char *src, size_t max_chars);
+void getBarString(char *dest, size_t dest_size, uint32_t length);
+
+#endif /* __MAIN_H__ */
